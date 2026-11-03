@@ -515,10 +515,9 @@ noteForPortsInPackage =
 toProblemReport :: Code.Source -> Problem -> Report.Report
 toProblemReport source problem =
   case problem of
-    AnnotationTooShort region name index leftovers ->
+    AnnotationTooShort region name index numDefArgs ->
       let
         numTypeArgs = Index.toMachine index
-        numDefArgs = numTypeArgs + leftovers
       in
       Report.Report "BAD TYPE ANNOTATION" region [] $
         Code.toSnippet source region Nothing
@@ -530,7 +529,7 @@ toProblemReport source problem =
           ,
             D.reflow $
               "Is the type annotation missing something? Should some argument"
-              <> (if leftovers == 1 then "" else "s")
+              <> (if numDefArgs - numTypeArgs == 1 then "" else "s")
               <> " be deleted? Maybe some parentheses are missing?"
           )
 
