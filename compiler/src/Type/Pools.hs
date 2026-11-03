@@ -102,7 +102,7 @@ growIfNeeded (Rank (I# i)) pools@(Pools ma) =
 
 nearestSquare :: Int# -> Int#
 nearestSquare i =
-    size -# word2Int# (clz# (int2Word# i))
+    uncheckedIShiftL# 1# (size -# word2Int# (clz# (int2Word# i)))
   where
     !(I# size) = 8 * sizeOf (0 :: Word)
 
