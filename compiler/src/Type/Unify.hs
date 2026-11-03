@@ -171,7 +171,7 @@ unifyFlexWithStructure context (T.Var _ con) flatType content =
     Unit1 ->
       case con of
         T.Any        -> merge context content
-        T.Comparable -> merge context content
+        T.Comparable -> mismatch
         T.Appendable -> mismatch
         T.CompAppend -> mismatch
         T.Number     -> mismatch
