@@ -47,7 +47,7 @@ canonicalize mode ifaces (Src.Module header docs imports decls infixes) =
       (env1          ) <- initEnv home ifaces imports
       (env2, types   ) <- addTypes unions aliases env1
       (env3, style1  ) <- addEffects mode style values types ports env2
-      (env4          ) <- addValues values env3
+      (env4          ) <- addValues values ports env3
       canModule env4 exports docs types values infixes style1
 
 
@@ -212,9 +212,9 @@ addEffects mode style values types ports env =
 -- Local unqualified values take precedence, so use union to overwrite foreign values.
 
 
-addValues :: [Src.Value] -> Env.Env -> Result w Env.Env
-addValues values (Env.Env h vs ts cs bs qvs qts qcs) =
-  do  newValues <- gatherValues values
+addValues :: [Src.Value] -> [Src.Port] -> Env.Env -> Result w Env.Env
+addValues values ports (Env.Env h vs ts cs bs qvs qts qcs) =
+  do  newValues <- gatherValues values ports
       pure $ Env.Env h (Map.union newValues vs) ts cs bs qvs qts qcs
 
 
@@ -222,16 +222,19 @@ addValues values (Env.Env h vs ts cs bs qvs qts qcs) =
 -- GATHER VALUES
 
 
-gatherValues :: [Src.Value] -> Result w (Map.Map N.Name Env.Value)
-gatherValues values =
+gatherValues :: [Src.Value] -> [Src.Port] -> Result w (Map.Map N.Name Env.Value)
+gatherValues values ports =
   case Dups.detect (\_ r _ -> Env.TopLevel r) E.DuplicateDecl dups of
     Dups.Detector k ->
       k return throws
   where
-    dups = List.foldl' add Dups.none values
+    dups = List.foldl' addValue (List.foldl' addPort Dups.none ports) values
 
-    add d v@(Src.Value (A.At r n) _ _ _) =
-      Dups.insert n r v d
+    addValue d (Src.Value (A.At r n) _ _ _) =
+      Dups.insert n r () d
+
+    addPort d (Src.Port (A.At r n) _) =
+      Dups.insert n r () d
 
 
 
