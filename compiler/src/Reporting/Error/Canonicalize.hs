@@ -802,54 +802,13 @@ toProblemReport source problem =
     TypeVarsMessedUpInAlias aliasRegion typeName allVars unusedVars unboundVars ->
       case (unusedVars, unboundVars) of
         (unused:unuseds, []) ->
-          let
-            backQuoteType name = "`" <> D.fromType name <> "`"
-            backQuoteVar  name = "`" <> D.fromVar  name <> "`"
-
-            allUnusedNames =
-              map A.toValue unusedVars
-
-            (title, subRegion, overview, stuff) =
-              case unuseds of
-                [] ->
-                  ("UNUSED TYPE VARIABLE"
-                  , Just (A.toRegion unused)
-                  , ["Type","alias",backQuoteType typeName,"does","not","use","the"
-                    ,backQuoteVar (A.toValue unused),"type","variable."
-                    ]
-                  , [D.dullyellow (backQuoteVar (A.toValue unused))]
-                  )
-
-                _:_ ->
-                  ( "UNUSED TYPE VARIABLES"
-                  , Nothing
-                  , ["Type","variables"]
-                    ++ D.commaSep "and" (D.fromVar . A.toValue) unused unuseds
-                    ++ ["are","unused","in","the",backQuoteType typeName,"definition."]
-                  , D.commaSep "and" (D.dullyellow . D.fromVar . A.toValue) unused unuseds
-                  )
-          in
-          Report.Report title aliasRegion [] $
-            Code.toSnippet source aliasRegion subRegion
-              (
-                D.fillSep overview
-              ,
-                D.stack
-                  [ D.fillSep $
-                      ["I","recommend","removing"] ++ stuff ++ ["from","the","declaration,","like","this:"]
-                  , D.indent 4 $ D.hsep $
-                      ["type","alias",D.green (D.fromType typeName)]
-                      ++ map D.fromVar (filter (`notElem` allUnusedNames) allVars)
-                      ++ ["=", "..."]
-                  , D.reflow $
-                      "Why? Well, if I allowed `type alias Height a = Float` I would need to answer\
-                      \ some weird questions. Is `Height Bool` the same as `Float`? Is `Height Bool`\
-                      \ the same as `Height Int`? My solution is to not need to ask them!"
-                  ]
-              )
+          unusedTypeVars source aliasRegion typeName allVars unused unuseds
 
         ([], unbound:unbounds) ->
           unboundTypeVars source aliasRegion ["type","alias"] typeName allVars unbound unbounds
+
+        (unused:unuseds, unbound:unbounds) ->
+          messyTypeVars source aliasRegion typeName allVars (A.toValue unused) (List.map A.toValue unuseds) (A.toValue unbound) (List.map A.toValue unbounds)
 
         ([], []) ->
           Report.Report "TYPE VARIABLE PROBLEMS" aliasRegion [] $
@@ -863,84 +822,72 @@ toProblemReport source problem =
                   \ that this is some sort of compiler bug. Please report an SSCCE if so!"
               )
 
-        (unused:unuseds, unbound:unbounds) ->
-          let
-            allUnusedNames = map A.toValue unusedVars
-            go v = D.fromVar (A.toValue v)
-
-            theseAreUsed =
-              case unbounds of
-                [] ->
-                  ["Type","variable",D.dullyellow ("`" <> go unbound <> "`"),"appears"
-                  ,"in","the","definition,","but","I","do","not","see","it","declared."
-                  ]
-
-                _:_ ->
-                  ["Type","variables"]
-                  ++ D.commaSep "and" (D.dullyellow . go) unbound unbounds
-                  ++ ["are","used","in","the","definition,","but","I","do","not","see","them","declared."]
-
-            butTheseAreUnused =
-              case unuseds of
-                [] ->
-                  ["Likewise,","type","variable"
-                  ,D.dullyellow ("`" <> go unused <> "`")
-                  ,"is","delared,","but","not","used."
-                  ]
-
-                _:_ ->
-                  ["Likewise,","type","variables"]
-                  ++ D.commaSep "and" (D.dullyellow . go) unused unuseds
-                  ++ ["are","delared,","but","not","used."]
-
-          in
-          Report.Report "TYPE VARIABLE PROBLEMS" aliasRegion [] $
-            Code.toSnippet source aliasRegion Nothing
-              (
-                D.reflow $
-                  "Type alias `" <> T.nameToChars typeName <> "` has some type variable problems."
-              ,
-                D.stack
-                  [ D.fillSep $ theseAreUsed ++ butTheseAreUnused
-                  , D.reflow $
-                      "My guess is that a definition like this will work better:"
-                  , D.indent 4 $ D.hsep $
-                      ["type", "alias", D.fromType typeName]
-                      ++ map D.fromVar (filter (`notElem` allUnusedNames) allVars)
-                      ++ map (D.green . go) unboundVars
-                      ++ ["=", "..."]
-                  ]
-              )
 
 
+-- UNUSED TYPE VARIABLES
 
--- BAD TYPE VARIABLES
+
+unusedTypeVars :: Code.Source -> A.Region -> T.Name -> [T.Var] -> A.Located T.Var -> [A.Located T.Var] -> Report.Report
+unusedTypeVars source aliasRegion typeName allVars unused unuseds =
+  Report.Report title aliasRegion [] $
+    Code.toSnippet source aliasRegion subRegion
+      (
+        D.fillSep overview
+      ,
+        D.stack
+          [ D.fillSep $
+              ["I","recommend","removing"] ++ stuff ++ ["from","the","declaration,","like","this:"]
+          , D.indent 4 $ D.hsep $
+              ["type","alias",D.green (D.fromType typeName)]
+              ++ List.map D.fromVar (List.filter (`List.notElem` allUnusedNames) allVars)
+              ++ ["=", "..."]
+          , D.reflow $
+              "Why? Well, if I allowed `type alias Height a = Float` I would need to answer\
+              \ some weird questions. Is `Height Bool` the same as `Float`? Is `Height Bool`\
+              \ the same as `Height Int`? My solution is to not need to ask them!"
+          ]
+      )
+  where
+    allUnusedNames =
+      List.map A.toValue (unused:unuseds)
+
+    (title, subRegion, overview, stuff) =
+      case unuseds of
+        [] ->
+          ("UNUSED TYPE VARIABLE"
+          , Just (A.toRegion unused)
+          , ["Type","alias",backQuoteType typeName,"does","not","use","the"
+            ,backQuoteVar (A.toValue unused),"type","variable."
+            ]
+          , [D.dullyellow (backQuoteVar (A.toValue unused))]
+          )
+
+        _:_ ->
+          ( "UNUSED TYPE VARIABLES"
+          , Nothing
+          , ["Type","variables"]
+            ++ D.commaSep "and" (D.fromVar . A.toValue) unused unuseds
+            ++ ["are","unused","in","the",backQuoteType typeName,"definition."]
+          , D.commaSep "and" (D.dullyellow . D.fromVar . A.toValue) unused unuseds
+          )
+
+
+backQuoteType :: T.Name -> D.Doc
+backQuoteType name =
+  "`" <> D.fromType name <> "`"
+
+
+backQuoteVar :: T.Var -> D.Doc
+backQuoteVar name =
+  "`" <> D.fromVar name <> "`"
+
+
+
+-- UNBOUND TYPE VARIABLES
 
 
 unboundTypeVars :: Code.Source -> A.Region -> [D.Doc] -> T.Name -> [T.Var] -> (A.Located T.Var) -> [A.Located T.Var] -> Report.Report
 unboundTypeVars source declRegion tipe typeName allVars (A.At varRegion unboundVar) unboundVars =
-  let
-    backQuoteType name = "`" <> D.fromType name <> "`"
-    backQuoteVar  name = "`" <> D.fromVar  name <> "`"
-
-    (title, subRegion, overview) =
-      case map A.toValue unboundVars of
-        [] ->
-          ( "UNBOUND TYPE VARIABLE"
-          , Just varRegion
-          , ["The",backQuoteType typeName]
-            ++ tipe
-            ++ ["uses","an","unbound","type","variable",D.dullyellow (backQuoteVar unboundVar),"in","its","definition:"]
-          )
-
-        vars ->
-          ( "UNBOUND TYPE VARIABLES"
-          , Nothing
-          , ["Type","variables"]
-            ++ D.commaSep "and" (D.dullyellow . D.fromVar) unboundVar vars
-            ++ ["are","unbound","in","the",backQuoteType typeName] ++ tipe ++ ["definition:"]
-          )
-  in
   Report.Report title declRegion [] $
     Code.toSnippet source declRegion subRegion
       (
@@ -961,6 +908,74 @@ unboundTypeVars source declRegion tipe typeName allVars (A.At varRegion unboundV
               \ variables, the type checker can see that they are actually different types."
           ]
       )
+  where
+    (title, subRegion, overview) =
+      case map A.toValue unboundVars of
+        [] ->
+          ( "UNBOUND TYPE VARIABLE"
+          , Just varRegion
+          , ["The",backQuoteType typeName]
+            ++ tipe
+            ++ ["uses","an","unbound","type","variable",D.dullyellow (backQuoteVar unboundVar),"in","its","definition:"]
+          )
+
+        vars ->
+          ( "UNBOUND TYPE VARIABLES"
+          , Nothing
+          , ["Type","variables"]
+            ++ D.commaSep "and" (D.dullyellow . D.fromVar) unboundVar vars
+            ++ ["are","unbound","in","the",backQuoteType typeName] ++ tipe ++ ["definition:"]
+          )
+
+
+
+-- MESSY TYPE VARIABLES
+
+
+messyTypeVars :: Code.Source -> A.Region -> T.Name -> [T.Var] -> T.Var -> [T.Var] -> T.Var -> [T.Var] -> Report.Report
+messyTypeVars source aliasRegion typeName allVars unused unuseds unbound unbounds =
+  Report.Report "TYPE VARIABLE PROBLEMS" aliasRegion [] $
+    Code.toSnippet source aliasRegion Nothing
+      (
+        D.reflow $
+          "Type alias `" <> T.nameToChars typeName <> "` has some type variable problems."
+      ,
+        D.stack
+          [ D.fillSep $ theseAreUsed ++ butTheseAreUnused
+          , D.reflow $
+              "My guess is that a definition like this will work better:"
+          , D.indent 4 $ D.hsep $
+              ["type", "alias", D.fromType typeName]
+              ++ List.map D.fromVar (List.filter (`List.notElem` (unused:unuseds)) allVars)
+              ++ List.map (D.green . D.fromVar) (unbound:unbounds)
+              ++ ["=", "..."]
+          ]
+      )
+  where
+    theseAreUsed =
+      case unbounds of
+        [] ->
+          ["Type","variable",D.dullyellow (backQuoteVar unbound),"appears"
+          ,"in","the","definition,","but","I","do","not","see","it","declared."
+          ]
+
+        _:_ ->
+          ["Type","variables"]
+          ++ D.commaSep "and" (D.dullyellow . D.fromVar) unbound unbounds
+          ++ ["are","used","in","the","definition,","but","I","do","not","see","them","declared."]
+
+    butTheseAreUnused =
+      case unuseds of
+        [] ->
+          ["Likewise,","type","variable"
+          ,D.dullyellow (backQuoteVar unused)
+          ,"is","delared,","but","not","used."
+          ]
+
+        _:_ ->
+          ["Likewise,","type","variables"]
+          ++ D.commaSep "and" (D.dullyellow . D.fromVar) unused unuseds
+          ++ ["are","delared,","but","not","used."]
 
 
 
