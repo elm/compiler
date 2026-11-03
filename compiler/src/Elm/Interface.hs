@@ -172,7 +172,7 @@ dealias args (Aliased aliased) =
       case tipe of
         TEmpty            -> TRecord fields
         TRecord fs        -> TRecord (F.extend fields fs)
-        TExtRec fs ext    -> extend  (F.extend fields fs) (T.get ext args)
+        TExtRec fs ext    -> TExtRec (F.extend fields fs) ext
         TVar i            -> TExtRec fields i
         TAlias _ _ _ xs t -> extend fields (dealias (A.map go xs) t)
         TType  _ _ _ _    -> $(Crash.crash 'dealias) "ran into invalid record extension (Union)"
