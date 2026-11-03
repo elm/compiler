@@ -319,7 +319,7 @@ toAliasAndCtors home name (I.Alias mask vars aliased@(I.Aliased tipe)) =
       I.TUnit            -> Nothing
       I.TPair _ _        -> Nothing
       I.TTriple _ _ _    -> Nothing
-      I.TEmpty           -> Nothing
+      I.TEmpty           -> Just emptyCtor -- TODO remove EMPTY_CONSTRUCTOR
       I.TRecord fs       -> Just (toCtor fs)
       I.TExtRec _ _      -> Nothing
   where
@@ -330,7 +330,15 @@ toAliasAndCtors home name (I.Alias mask vars aliased@(I.Aliased tipe)) =
         anno            = I.Forall vars $ List.snoc1 (I.TLambda t) ts result
       in
       ( T.nameToName name
-      , Env.Alias home (Env.Record anno n ns)
+      , Env.Alias home (Env.Record anno (n:ns))
+      )
+
+    emptyCtor =
+      let
+        result = I.TAlias home name mask (T.imap I.TVar vars) aliased
+      in
+      ( T.nameToName name
+      , Env.Alias home (Env.Record (I.Forall vars result) [])
       )
 
 

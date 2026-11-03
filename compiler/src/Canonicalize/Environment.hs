@@ -103,7 +103,7 @@ data UnionCtor
 
 
 data AliasCtor =
-  Record I.Annotation N.Name [N.Name]
+  Record I.Annotation [N.Name] -- TODO remove EMPTY_CONSTRUCTOR
 
 
 

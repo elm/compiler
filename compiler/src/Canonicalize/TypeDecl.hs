@@ -457,7 +457,7 @@ addAlias home mask (Alias (A.At region name) vars _ localType) (State ctors decl
     TUnit             -> goNormal $ I.TUnit
     TPair   a b       -> goNormal $ I.TPair   (go a) (go b)
     TTriple a b c     -> goNormal $ I.TTriple (go a) (go b) (go c)
-    TEmpty            -> goNormal $ I.TEmpty
+    TEmpty            -> goEmpty -- TODO remove EMPTY_CONSTRUCTOR
     TRecord fs        -> goRecord fs
     TExtRec fs e      -> goNormal $ I.TExtRec (F.map go fs) e
   where
@@ -477,6 +477,18 @@ addAlias home mask (Alias (A.At region name) vars _ localType) (State ctors decl
       in
       State ctors newDecls newLocals
 
+    goEmpty =
+      let
+        aliased   = I.Aliased I.TEmpty
+        info      = Env.AliasInfo mask (Env.Arity (A.size vars)) aliased
+        anno      = I.Forall vars $ I.TAlias home name mask (T.imap I.TVar vars) aliased
+        ctor      = Env.Record anno []
+        newCtors  = Dups.insert (T.nameToName name) region (Env.Alias home ctor) ctors
+        newDecls  = Map.insert name (Can.Alias (I.Alias mask vars aliased)) decls
+        newLocals = Map.insert name (Alias3 info) locals
+      in
+      State newCtors newDecls newLocals
+
     goRecord fields =
       let
         dict      = F.map go fields
@@ -484,7 +496,7 @@ addAlias home mask (Alias (A.At region name) vars _ localType) (State ctors decl
         (f,fs)    = F.flatten dict
         info      = Env.AliasInfo mask (Env.Arity (A.size vars)) aliased
         anno      = I.Forall vars $ lambda f fs (I.TAlias home name mask (T.imap I.TVar vars) aliased)
-        ctor      = Env.Record anno (fst f) (List.map fst fs)
+        ctor      = Env.Record anno (fst f : List.map fst fs)
         newCtors  = Dups.insert (T.nameToName name) region (Env.Alias home ctor) ctors
         newDecls  = Map.insert name (Can.Alias (I.Alias mask vars aliased)) decls
         newLocals = Map.insert name (Alias3 info) locals

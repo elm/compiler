@@ -130,6 +130,13 @@ optAlias home name (I.Alias _ _ (I.Aliased tipe)) yesRecord noRecord =
       in
       yesRecord (Map.singleton k v) (toOnes fields)
 
+    I.TEmpty -> -- TODO remove EMPTY_CONSTRUCTOR
+      let
+        k = Opt.Global home (T.nameToName name)
+        v = Opt.Define Opt.Empty Set.empty
+      in
+      yesRecord (Map.singleton k v) Map.empty
+
     _ ->
       noRecord
   where

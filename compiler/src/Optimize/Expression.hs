@@ -51,7 +51,7 @@ optimize cycle =
         Can.VarForeign    h n _ -> Names.registerGlobal h n
         Can.VarDebug      h n _ -> Names.registerDebug n h region
         Can.VarOperator _ h n _ -> Names.registerGlobal h n
-        Can.CRecord  h n _ _ _  -> Names.registerRecord h n
+        Can.CRecord  h n _ _    -> Names.registerRecord h n
         Can.CVariant h n _ _ _  -> Names.registerVariant h n
         Can.CEnum    h n _ t    -> Names.registerEnum h n t
         Can.CVector  h n _ _    -> Names.registerVector h n

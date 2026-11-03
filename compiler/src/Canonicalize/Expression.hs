@@ -222,8 +222,8 @@ toUnionCtor name home ctor =
 
 
 toAliasCtor :: N.Name -> ModuleName.Canonical -> Env.AliasCtor -> Result Can.Expr_
-toAliasCtor name home (Env.Record anno f fs) =
-  pure $ Can.CRecord home name anno f fs
+toAliasCtor name home (Env.Record anno fs) =
+  pure $ Can.CRecord home name anno fs
 
 
 

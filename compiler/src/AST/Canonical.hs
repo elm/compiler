@@ -122,7 +122,7 @@ data Expr_
   | VarDebug ModuleName.Canonical N.Name I.Annotation
   | VarOperator Op.Name ModuleName.Canonical N.Name I.Annotation -- CACHE real name for optimization
   --
-  | CRecord  ModuleName.Canonical N.Name I.Annotation N.Name [N.Name]
+  | CRecord  ModuleName.Canonical N.Name I.Annotation [N.Name] -- TODO remove EMPTY_CONSTRUCTOR
   | CVariant ModuleName.Canonical N.Name I.Annotation Tag.Tag Int
   | CEnum    ModuleName.Canonical N.Name I.Annotation Tag.Tag
   | CVector  ModuleName.Canonical N.Name I.Annotation Int

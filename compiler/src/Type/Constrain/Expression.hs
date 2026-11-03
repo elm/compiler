@@ -138,7 +138,7 @@ constrain rtv (A.At r expression) expected =
     Can.VarDebug _ n t       -> return $ CForeign  r n  t expected
     Can.VarOperator op _ _ t -> return $ COperator r op t expected
     Can.VarKernel _ _        -> return CTrue
-    Can.CRecord  _ n t _ _   -> return $ CForeign r n t expected
+    Can.CRecord  _ n t _     -> return $ CForeign r n t expected
     Can.CVariant _ n t _ _   -> return $ CForeign r n t expected
     Can.CEnum    _ n t _     -> return $ CForeign r n t expected
     Can.CVector  _ n t _     -> return $ CForeign r n t expected
@@ -250,7 +250,7 @@ getName (A.At _ expr) =
     Can.VarDebug _ n _      -> FuncName n
     Can.VarOperator n _ _ _ -> OpName n
     Can.VarKernel _ n       -> FuncName n
-    Can.CRecord  _ n _ _ _  -> RcrdName n
+    Can.CRecord  _ n _ _    -> RcrdName n
     Can.CVariant _ n _ _ _  -> CtorName n
     Can.CEnum    _ n _ _    -> CtorName n
     Can.CVector  _ n _ _    -> CtorName n

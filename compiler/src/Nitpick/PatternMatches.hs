@@ -174,7 +174,7 @@ checkExpr (A.At region expression) errors =
     Can.VarForeign _ _ _    -> errors
     Can.VarDebug _ _ _      -> errors
     Can.VarOperator _ _ _ _ -> errors
-    Can.CRecord _ _ _ _ _   -> errors
+    Can.CRecord _ _ _ _     -> errors
     Can.CVariant _ _ _ _ _  -> errors
     Can.CEnum _ _ _ _       -> errors
     Can.CVector _ _ _ _     -> errors
