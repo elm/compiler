@@ -262,7 +262,7 @@ toPrefix (Localizer dict) home name =
       case exposing of
         All      -> PNone
         Only set ->
-          if Set.member name set
+          if Set.member name set || (name == T.list && home == Module.list) -- TODO remove special case
           then PNone
           else
             case alias of
