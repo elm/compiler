@@ -515,8 +515,8 @@ unifyExtExt context partial1 ext1 content partial2 ext2 otherContent =
                   merge context content
             else
               do  ext       <- fresh context flexAny
-                  leftover1 <- fresh context (diff partial2 partial1 ext)
-                  leftover2 <- fresh context (diff partial1 partial2 ext)
+                  leftover1 <- fresh context (diff partial1 partial2 ext)
+                  leftover2 <- fresh context (diff partial2 partial1 ext)
                   subUnify ext1 leftover2
                   subUnify leftover1 ext2
                   merge context (Structure (ExtRec1 order (NEM.union partial1 partial2) ext))
