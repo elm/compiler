@@ -322,7 +322,7 @@ data Exports
 
 data Style
   = Normal
-  | Ports (Map.Map N.Name Port)
+  | Ports (NEM.Map N.Name Port)
   | Effect A.Region A.Region A.Region Manager
 
 

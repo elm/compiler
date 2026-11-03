@@ -7,6 +7,7 @@ module Type.Constrain.Module
 
 import Data.Foldable (foldrM)
 import qualified Data.Map.Strict as Map
+import qualified Data.NonEmptyMap as NEM
 
 import qualified Array as A
 import qualified Graph
@@ -33,7 +34,7 @@ constrain (Can.Module home _ _ decls _ _ style) =
       constrainDecls decls CSaveTheEnvironment
 
     Can.Ports ports ->
-      Map.foldrWithKey letPort (constrainDecls decls CSaveTheEnvironment) ports
+      NEM.foldrWithKey letPort (constrainDecls decls CSaveTheEnvironment) ports
 
     Can.Effect r0 r1 r2 manager ->
       case manager of

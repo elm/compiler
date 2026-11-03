@@ -159,7 +159,7 @@ optEffects home effects =
       Locals Map.empty Map.empty
 
     Can.Ports ports ->
-      Map.foldrWithKey add (Locals Map.empty Map.empty) ports
+      NEM.foldrWithKey add (Locals Map.empty Map.empty) ports
 
     Can.Effect _ _ _ manager ->
       let

@@ -8,6 +8,7 @@ module Canonicalize.Effects
 
 import qualified Data.List.Utils as List
 import qualified Data.Map as Map
+import qualified Data.NonEmptyMap as NEM
 import qualified Data.OneOrMore as OOM
 
 import qualified Array as A
@@ -56,8 +57,8 @@ canonicalize env mode values unions ports style =
 
         Mode.Application ->
           case ports of
-            []  -> throw $ E.NoPorts region
-            _:_ -> Can.Ports . Map.fromList <$> traverse (canPort env) ports
+            []   -> throw $ E.NoPorts region
+            p:ps -> Can.Ports <$> (NEM.fromList <$> canPort env p <*> traverse (canPort env) ps)
 
     Src.Effect region manager ->
       if Mode.isKernel mode then
