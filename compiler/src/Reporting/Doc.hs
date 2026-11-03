@@ -51,6 +51,7 @@ module Reporting.Doc
 
 import Prelude hiding (cycle)
 import qualified Data.List as List
+import qualified Data.List.Utils as List
 import qualified System.Console.ANSI.Types as Ansi
 import System.IO (Handle)
 import qualified Text.PrettyPrint.ANSI.Leijen as P
@@ -121,20 +122,20 @@ reflow paragraph =
   P.fillSep (map P.text (words paragraph))
 
 
-commaSep :: P.Doc -> (a -> P.Doc) -> [a] -> [P.Doc]
-commaSep conjunction addStyle names =
+commaSep :: P.Doc -> (a -> P.Doc) -> a -> [a] -> [P.Doc]
+commaSep conjunction addStyle name names =
   case names of
-    [name] ->
+    [] ->
       [ addStyle name ]
 
-    [name1,name2] ->
-      [ addStyle name1, conjunction, addStyle name2 ]
+    [otherName] ->
+      [ addStyle name, conjunction, addStyle otherName ]
 
-    _ ->
-      map (\name -> addStyle name <> ",") (init names)
+    a:b:cs ->
+      map (\x -> addStyle x <> ",") (name : a : List.init1 b cs)
       ++
       [ conjunction
-      , addStyle (last names)
+      , addStyle (List.last1 b cs)
       ]
 
 

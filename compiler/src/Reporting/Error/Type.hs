@@ -487,10 +487,10 @@ problemToHint problem =
           Hint1 $
             D.toFancyHint ["Looks","like","the",green f,"field","is","missing."]
 
-        ([], _:_:_) | length expected < 4 ->
+        ([], x:y:zs) | length expected < 4 ->
           Hint1 $
             D.toFancyHint $
-              ["Looks","like","fields"] ++ D.commaSep "and" green expected ++ ["are","missing."]
+              ["Looks","like","fields"] ++ D.commaSep "and" green x (y:zs) ++ ["are","missing."]
 
         ([x], [y]) ->
           Hint1 $
@@ -502,10 +502,10 @@ problemToHint problem =
         ([f], []) ->
           Hint1 $ D.toFancyHint ["Looks","like","the",dullyellow f,"field","is","unexpected."]
 
-        (_:_:_, []) | length actual < 4 ->
+        (x:y:zs, []) | length actual < 4 ->
           Hint1 $
             D.toFancyHint $
-              ["Looks","like","fields"] ++ D.commaSep "and" dullyellow expected ++ ["are","unexpected."]
+              ["Looks","like","fields"] ++ D.commaSep "and" dullyellow x (y:zs) ++ ["are","unexpected."]
 
         (_, _) ->
             case Suggest.best N.toChars actual expected of

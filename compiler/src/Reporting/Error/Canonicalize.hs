@@ -635,7 +635,7 @@ toProblemReport source problem =
               Suggest.sort (Op.toChars op) Op.toChars (Set.toList locals)
 
           format altOp =
-            D.green $ "(" <> altOp <> ")"
+            D.green $ "(" <> D.fromChars altOp <> ")"
         in
         Report.Report "UNKNOWN OPERATOR" region suggestions $
           Code.toSnippet source region Nothing
@@ -646,12 +646,9 @@ toProblemReport source problem =
               D.fillSep $
                 ["Is","there","an","`import`","and","`exposing`","entry","for","it?"]
                 ++
-                  case map D.fromChars suggestions of
-                    [] ->
-                      []
-
-                    alts ->
-                      ["Maybe","you","want"] ++ D.commaSep "or" format alts ++ ["instead?"]
+                  case suggestions of
+                    []   -> []
+                    x:xs -> ["Maybe","you","want"] ++ D.commaSep "or" format x xs ++ ["instead?"]
             )
 
     PatternHasRecordCtor region name ->
@@ -827,9 +824,9 @@ toProblemReport source problem =
                   ( "UNUSED TYPE VARIABLES"
                   , Nothing
                   , ["Type","variables"]
-                    ++ D.commaSep "and" id (map D.fromVar allUnusedNames)
+                    ++ D.commaSep "and" (D.fromVar . A.toValue) unused unuseds
                     ++ ["are","unused","in","the",backQuoteType typeName,"definition."]
-                  , D.commaSep "and" D.dullyellow (map D.fromVar allUnusedNames)
+                  , D.commaSep "and" (D.dullyellow . D.fromVar . A.toValue) unused unuseds
                   )
           in
           Report.Report title aliasRegion [] $
@@ -854,34 +851,46 @@ toProblemReport source problem =
         ([], unbound:unbounds) ->
           unboundTypeVars source aliasRegion ["type","alias"] typeName allVars unbound unbounds
 
-        (_, _) ->
+        ([], []) ->
+          Report.Report "TYPE VARIABLE PROBLEMS" aliasRegion [] $
+            Code.toSnippet source aliasRegion Nothing
+              (
+                D.reflow $
+                  "Type alias `" <> T.nameToChars typeName <> "` is confusing me."
+              ,
+                D.reflow $
+                  "It could be something with unused/unbound type variables, but it is more likely\
+                  \ that this is some sort of compiler bug. Please report an SSCCE if so!"
+              )
+
+        (unused:unuseds, unbound:unbounds) ->
           let
-            unused  = map A.toValue unusedVars
-            unbound = map A.toValue unboundVars
+            allUnusedNames = map A.toValue unusedVars
+            go v = D.fromVar (A.toValue v)
 
             theseAreUsed =
-              case unbound of
-                [x] ->
-                  ["Type","variable",D.dullyellow ("`" <> D.fromVar x <> "`"),"appears"
+              case unbounds of
+                [] ->
+                  ["Type","variable",D.dullyellow ("`" <> go unbound <> "`"),"appears"
                   ,"in","the","definition,","but","I","do","not","see","it","declared."
                   ]
 
-                _ ->
+                _:_ ->
                   ["Type","variables"]
-                  ++ D.commaSep "and" D.dullyellow (map D.fromVar unbound)
+                  ++ D.commaSep "and" (D.dullyellow . go) unbound unbounds
                   ++ ["are","used","in","the","definition,","but","I","do","not","see","them","declared."]
 
             butTheseAreUnused =
-              case unused of
-                [x] ->
+              case unuseds of
+                [] ->
                   ["Likewise,","type","variable"
-                  ,D.dullyellow ("`" <> D.fromVar x <> "`")
+                  ,D.dullyellow ("`" <> go unused <> "`")
                   ,"is","delared,","but","not","used."
                   ]
 
-                _ ->
+                _:_ ->
                   ["Likewise,","type","variables"]
-                  ++ D.commaSep "and" D.dullyellow (map D.fromVar unused)
+                  ++ D.commaSep "and" (D.dullyellow . go) unused unuseds
                   ++ ["are","delared,","but","not","used."]
 
           in
@@ -897,8 +906,8 @@ toProblemReport source problem =
                       "My guess is that a definition like this will work better:"
                   , D.indent 4 $ D.hsep $
                       ["type", "alias", D.fromType typeName]
-                      ++ map D.fromVar (filter (`notElem` unused) allVars)
-                      ++ map (D.green . D.fromVar) unbound
+                      ++ map D.fromVar (filter (`notElem` allUnusedNames) allVars)
+                      ++ map (D.green . go) unboundVars
                       ++ ["=", "..."]
                   ]
               )
@@ -928,7 +937,7 @@ unboundTypeVars source declRegion tipe typeName allVars (A.At varRegion unboundV
           ( "UNBOUND TYPE VARIABLES"
           , Nothing
           , ["Type","variables"]
-            ++ D.commaSep "and" D.dullyellow (D.fromVar unboundVar : map D.fromVar vars)
+            ++ D.commaSep "and" (D.dullyellow . D.fromVar) unboundVar vars
             ++ ["are","unbound","in","the",backQuoteType typeName] ++ tipe ++ ["definition:"]
           )
   in
