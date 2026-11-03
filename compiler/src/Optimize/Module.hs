@@ -302,7 +302,7 @@ optRecDefs home def defs (Opt.LocalGraph main nodes fieldCounts) =
     links = List.foldr1 (addLink home (Opt.Link cycleName)) Map.empty n ns
 
     (deps, fields, State values funcs) =
-      Names.run $ foldlM (addRecDef cycle) (State [] []) defs
+      Names.run $ foldlM (addRecDef cycle) (State [] []) (def:defs)
   in
   Opt.LocalGraph
     main
