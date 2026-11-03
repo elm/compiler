@@ -375,18 +375,24 @@ decode dField =
 
 eOrder :: Order# -> NEM.Map k a -> E.Builder
 eOrder o dict
-  | num <= 0x100   = E.bytes     o
-  | num <= 0x10000 = E.words16LE o
-  | otherwise      = E.words32LE o
+  | empty          = E.u8# 0#Word8
+  | num <= 0x100   = E.u8# 1#Word8 <> E.bytes     o
+  | num <= 0x10000 = E.u8# 1#Word8 <> E.words16LE o
+  | otherwise      = E.u8# 1#Word8 <> E.words32LE o
   where
+    empty = isTrue# (sizeofByteArray# o ==# 0#)
     num = NEM.size dict
 
 
 dOrder :: NEM.Map N.Name a -> D.Decoder (Fields a)
-dOrder dict
-  | isTrue# (num <=# 0x100#  ) = D.bytes#    (\o -> Fields o dict) num
-  | isTrue# (num <=# 0x10000#) = D.words16LE (\o -> Fields o dict) num
-  | otherwise                  = D.words32LE (\o -> Fields o dict) num
+dOrder dict =
+  do  tag <- D.u8
+      case tag of
+        0 -> pure (Fields unordered# dict)
+        _
+          | isTrue# (num <=# 0x100#  ) -> D.bytes#    (\o -> Fields o dict) num
+          | isTrue# (num <=# 0x10000#) -> D.words16LE (\o -> Fields o dict) num
+          | otherwise                  -> D.words32LE (\o -> Fields o dict) num
   where
     !(I# num) = NEM.size dict
-
+    !(Order unordered#) = unordered
