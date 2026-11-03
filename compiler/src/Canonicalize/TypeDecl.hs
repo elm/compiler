@@ -127,7 +127,7 @@ checkAliasVars alias@(A.At aliasRegion (Src.Alias (A.At _ name) args tipe)) =
   in
   do  boundVars <- dedup (E.DuplicateAliasArg name) (List.foldl' addArg Dups.none args)
       let freeVars = addVars Map.empty tipe
-      let overlap = Map.size (Map.intersection boundVars freeVars)
+      let overlap = Map.intersectionSize boundVars freeVars
       if Map.size boundVars == overlap && Map.size freeVars == overlap
         then return $ Alias1 alias (Env.Arity (Map.size boundVars))
         else
