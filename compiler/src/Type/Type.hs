@@ -419,7 +419,7 @@ getFlex variable var@(T.Var name con) mk =
           do  i <- readWord8Array offset counts
               let !(I# j, namedVar, index, newSeen) = T.registerNext gen i seen
               writeWord8Array offset j counts
-              UF.modify variable (\desc -> desc { _content = Flex var })
+              UF.modify variable (\desc -> desc { _content = Flex namedVar })
               ok (State newSeen counts) (mk namedVar index)
       else
         Namer $ \state@(State registry _) ok ->
