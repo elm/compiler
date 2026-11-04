@@ -352,7 +352,7 @@ newtype Namer a =
 
 data State =
   State
-    { _registry :: T.Registry T.Var
+    { _registry :: T.Registry
     , _counts :: MutableByteArray# RealWorld
     }
 

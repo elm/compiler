@@ -135,11 +135,7 @@ canExt (A.At r ext) =
 
 
 newtype Result a =
-  Result (forall r. Vars -> (Vars -> a -> r) -> (OOM.OneOrMore E.Problem -> r) -> r)
-
-
-type Vars =
-  T.Registry T.Var
+  Result (forall r. T.Registry -> (T.Registry -> a -> r) -> (OOM.OneOrMore E.Problem -> r) -> r)
 
 
 throw :: E.Problem -> Result a

@@ -22,8 +22,8 @@ module AST.Prim.TypeIndex
 
 
 import Prelude hiding (lookup)
-import Data.Map ((!))
 import qualified Data.Map as Map
+import qualified Data.Map.Utils as Map
 import GHC.Exts (isTrue#)
 import GHC.Int (Int(..))
 import GHC.Prim
@@ -33,6 +33,8 @@ import qualified Array as A
 import qualified Bytes.Decode as D
 import qualified Bytes.Encode as E
 import qualified Crash
+
+import qualified AST.Prim.TypeVar as T
 
 
 
@@ -48,9 +50,9 @@ get (Index i) array =
   A.get i array
 
 
-lookup :: (Ord k) => k -> Registry k -> Index
+lookup :: T.Var -> Registry -> Index
 lookup k (Registry dict) =
-  dict ! k
+  $(Map.require 'lookup) k dict T.varToChars
 
 
 
@@ -91,16 +93,16 @@ imap# func sma len s =
 -- REGISTRY
 
 
-newtype Registry k =
-  Registry (Map.Map k Index)
+newtype Registry =
+  Registry (Map.Map T.Var Index)
 
 
-empty :: Registry k
+empty :: Registry
 empty =
   Registry Map.empty
 
 
-fromArray :: (Ord a) => A.Array a -> Registry a
+fromArray :: A.Array T.Var -> Registry
 fromArray (A.Array sa) =
     go 0# []
   where
@@ -116,7 +118,7 @@ fromArray (A.Array sa) =
         Registry $! Map.fromList pairs
 
 
-fromDict :: (Ord k) => Map.Map k v -> Registry k
+fromDict :: Map.Map T.Var v -> Registry
 fromDict dict =
   Registry $ snd $ Map.mapAccum (\i _ -> (i + 1, Index i)) 0 dict
 
@@ -125,39 +127,20 @@ fromDict dict =
 -- TO ARRAY
 
 
-toArray :: Registry a -> A.Array a
+toArray :: Registry -> A.Array T.Var
 toArray (Registry dict) =
   runST $ ST $ \s0 ->
     let
       !(I# len) = Map.size dict
     in
-    case newSmallArray# len blank                        s0 of { (# s1, sma #) ->
-    case toArray# sma (Map.foldrWithKey cons Empty dict) s1 of {    s2         ->
-    case unsafeFreezeSmallArray# sma                     s2 of { (# s3, sa  #) ->
+    case newSmallArray# len blank           s0 of { (# s1, sma #) ->
+    case Map.traverseWithKey# (go sma) dict s1 of {    s2         ->
+    case unsafeFreezeSmallArray# sma        s2 of { (# s3, sa  #) ->
       (# s3, A.Array sa #)
     }}}
-
-
-data Pairs k
-  = Cons k Int# (Pairs k)
-  | Empty
-
-
-cons :: k -> Index -> Pairs k -> Pairs k
-cons k (Index (I# i)) pairs =
-  Cons k i pairs
-
-
-toArray# :: SmallMutableArray# s k -> Pairs k -> State# s -> State# s
-toArray# sma pairs s0 =
-  case pairs of
-    Empty ->
-      s0
-
-    Cons key i rest ->
-      case writeSmallArray# sma i key s0 of
-        s1 ->
-          toArray# sma rest s1
+  where
+    go sma key (Index (I# i)) s0 =
+      writeSmallArray# sma i key s0
 
 
 {-# NOINLINE blank #-}
@@ -170,7 +153,7 @@ blank =
 -- REGISTER
 
 
-register :: (Ord k) => k -> Registry k -> (Index, Registry k)
+register :: T.Var -> Registry -> (Index, Registry)
 register key registry@(Registry dict) =
   case Map.lookup key dict of
     Nothing ->
@@ -183,7 +166,7 @@ register key registry@(Registry dict) =
       (index, registry)
 
 
-registerNext :: (Ord k) => (Int -> k) -> Int -> Registry k -> (Int, k, Index, Registry k)
+registerNext :: (Int -> T.Var) -> Int -> Registry -> (Int, T.Var, Index, Registry)
 registerNext toKey i registry@(Registry dict) =
   let
     key = toKey i

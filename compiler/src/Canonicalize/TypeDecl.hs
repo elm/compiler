@@ -221,7 +221,7 @@ data Variant =
 data TEnv =
   TEnv
     { _t_env :: Env.Env
-    , _t_vars :: T.Registry T.Var
+    , _t_vars :: T.Registry
     , _t_locals :: Map.Map T.Name Local1
     }
 
