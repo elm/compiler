@@ -370,11 +370,10 @@ run variable toNamer toResult =
 initState :: Map.Map T.Var Variable -> IO State
 initState seen =
   IO $ \s0 ->
-    case newByteArray# 5#                  s0 of { (# s1, mba #) ->
-    case writeWord64Array# mba 0# 0#Word64 s1 of {    s2         ->
-    case writeWord64Array# mba 1# 0#Word64 s2 of {    s3         ->
-      (# s3, State (T.fromDict seen) mba #)
-  }}}
+    case newByteArray# 8#                  s0 of { (# s1, mba #) ->
+    case setByteArray# mba 0# 8# 0#        s1 of {    s2         ->
+      (# s2, State (T.fromDict seen) mba #)
+    }}
 
 
 io :: IO a -> Namer a
