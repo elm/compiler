@@ -13,7 +13,6 @@ module Type.Variable
   , noMark
   , incrMark
   , occursMark
-  , getVarNamesMark
   --
   , mkFlexAny
   , mkFlexNumber
@@ -117,16 +116,11 @@ newtype Mark = Mark Word32
 
 noMark :: Mark
 noMark =
-  Mark 2
+  Mark 1
 
 
 occursMark :: Mark
 occursMark =
-  Mark 1
-
-
-getVarNamesMark :: Mark
-getVarNamesMark =
   Mark 0
 
 

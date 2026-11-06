@@ -1,4 +1,4 @@
-{-# LANGUAGE BangPatterns, ExtendedLiterals, MagicHash, Rank2Types,
+{-# LANGUAGE BangPatterns, ExtendedLiterals, MagicHash, QuasiQuotes, Rank2Types,
 TemplateHaskell, UnboxedTuples
 #-}
 module Type.Type
@@ -18,6 +18,7 @@ module Type.Type
 
 
 import qualified Data.Map.Strict as Map
+import qualified Data.Map.Utils as Map
 import qualified Data.NonEmptyMap as NEM
 import GHC.Exts (isTrue#)
 import GHC.Int (Int(..))
@@ -130,48 +131,50 @@ infixr 9 ==>
 
 toAnnotation :: Variable -> IO I.Annotation
 toAnnotation variable =
-  run variable variableToType I.Forall
+  do  registry <- toRegistry variable
+      I.Forall (T.toArray registry) <$> variableToType registry variable
 
 
-variableToType :: Variable -> Namer I.Type
-variableToType variable =
-  do  (Descriptor content _ _ _) <- io $ UF.get variable
-      case content of
-        Structure        t -> termToType t
-        Flex             v -> getFlex variable v (\_ i -> I.TVar i)
-        Rigid            v -> I.TVar <$> getRigid v
-        Alias h n m xs t _ -> alias h n m xs t
-        Error              -> $(Crash.crash 'variableToType) "cannot handle Error types"
+variableToType :: T.Registry -> Variable -> IO I.Type
+variableToType registry =
+    go
   where
-    alias h n mask args aliasedType =
-      do  iargs <- traverseNamer variableToType args
-          return (I.TAlias h n mask iargs aliasedType)
+    go variable =
+      do  (Descriptor content _ _ _) <- UF.get variable
+          case content of
+            Structure        t -> goStructure t
+            Flex             v -> pure $ I.TVar $ T.lookup v registry
+            Rigid            v -> pure $ I.TVar $ T.lookup v registry
+            Alias h n m xs t _ -> goAlias h n m xs t
+            Error              -> $(Crash.crash 'variableToType) "cannot handle Error types"
 
+    goAlias h n m xs t =
+      do  args <- A.traverseIO go xs
+          pure $ I.TAlias h n m args t
 
-termToType :: FlatType -> Namer I.Type
-termToType term =
-  case term of
-    Fun1 a b       -> goFunction <$> variableToType a <*> variableToType b
-    App1 h n m xs  -> I.TType h n m <$> traverseNamer variableToType xs
-    Unit1          -> return I.TUnit
-    Empty1         -> return I.TEmpty
-    Pair1   a b    -> I.TPair   <$> variableToType a <*> variableToType b
-    Triple1 a b c  -> I.TTriple <$> variableToType a <*> variableToType b <*> variableToType c
-    Record1 o fs   -> I.TRecord . F.Fields o <$> NEM.traverse variableToType fs
-    ExtRec1 o fs e -> goExtRec  . F.Fields o <$> NEM.traverse variableToType fs <*> variableToType e
-  where
-    goFunction arg result =
-      case result of
-        I.TLambda x y zs   -> I.TLambda arg x (y:zs)
-        I.TVar _           -> I.TLambda arg result []
-        I.TType  _ _ _ _   -> I.TLambda arg result []
-        I.TAlias _ _ _ _ _ -> I.TLambda arg result []
-        I.TUnit            -> I.TLambda arg result []
-        I.TPair _ _        -> I.TLambda arg result []
-        I.TTriple _ _ _    -> I.TLambda arg result []
-        I.TEmpty           -> I.TLambda arg result []
-        I.TRecord _        -> I.TLambda arg result []
-        I.TExtRec _ _      -> I.TLambda arg result []
+    goStructure term =
+      case term of
+        Fun1 a b       -> goFunction <$> go a <*> go b
+        App1 h n m xs  -> I.TType h n m <$> A.traverseIO go xs
+        Unit1          -> pure I.TUnit
+        Empty1         -> pure I.TEmpty
+        Pair1   a b    -> I.TPair   <$> go a <*> go b
+        Triple1 a b c  -> I.TTriple <$> go a <*> go b <*> go c
+        Record1 o fs   -> I.TRecord . F.Fields o <$> NEM.traverse go fs
+        ExtRec1 o fs e -> goExtRec  . F.Fields o <$> NEM.traverse go fs <*> go e
+
+    goFunction a b =
+      case b of
+        I.TLambda x y zs   -> I.TLambda a x (y:zs)
+        I.TVar _           -> I.TLambda a b []
+        I.TType  _ _ _ _   -> I.TLambda a b []
+        I.TAlias _ _ _ _ _ -> I.TLambda a b []
+        I.TUnit            -> I.TLambda a b []
+        I.TPair _ _        -> I.TLambda a b []
+        I.TTriple _ _ _    -> I.TLambda a b []
+        I.TEmpty           -> I.TLambda a b []
+        I.TRecord _        -> I.TLambda a b []
+        I.TExtRec _ _      -> I.TLambda a b []
 
     goExtRec fields ext =
       case ext of
@@ -180,11 +183,11 @@ termToType term =
         I.TExtRec fs i      -> I.TExtRec (F.extend fields fs) i
         I.TVar i            -> I.TExtRec fields i
         I.TAlias _ _ _ xs t -> goExtRec fields (I.dealias xs t)
-        I.TType _ _ _ _     -> $(Crash.crash 'termToType) "ran into invalid record extension (Custom Type)"
-        I.TLambda _ _ _     -> $(Crash.crash 'termToType) "ran into invalid record extension (Lambda)"
-        I.TUnit             -> $(Crash.crash 'termToType) "ran into invalid record extension (Unit)"
-        I.TPair _ _         -> $(Crash.crash 'termToType) "ran into invalid record extension (Pair)"
-        I.TTriple _ _ _     -> $(Crash.crash 'termToType) "ran into invalid record extension (Triple)"
+        I.TType _ _ _ _     -> $(Crash.crash 'variableToType) "ran into invalid record extension (Custom Type)"
+        I.TLambda _ _ _     -> $(Crash.crash 'variableToType) "ran into invalid record extension (Lambda)"
+        I.TUnit             -> $(Crash.crash 'variableToType) "ran into invalid record extension (Unit)"
+        I.TPair _ _         -> $(Crash.crash 'variableToType) "ran into invalid record extension (Pair)"
+        I.TTriple _ _ _     -> $(Crash.crash 'variableToType) "ran into invalid record extension (Triple)"
 
 
 
@@ -193,351 +196,294 @@ termToType term =
 
 toErrorType :: Variable -> IO Err.Type
 toErrorType variable =
-  run variable variableToErrorType (\_ tipe -> tipe)
+  do  _ <- toRegistry variable
+      variableToErrorType variable
 
 
-variableToErrorType :: Variable -> Namer Err.Type
-variableToErrorType variable =
-  do  descriptor <- io $ UF.get variable
-      let mark = _mark descriptor
-      if mark == occursMark
-        then return Err.Infinite
-        else
-          do  io $ UF.modify variable (\desc -> desc { _mark = occursMark })
-              errType <- contentToErrorType variable (_content descriptor)
-              io $ UF.modify variable (\desc -> desc { _mark = mark })
-              return errType
-
-
-contentToErrorType :: Variable -> Content -> Namer Err.Type
-contentToErrorType variable content =
-  case content of
-    Structure        t -> termToErrorType t
-    Flex             v -> getFlex variable v (\w _ -> Err.Flex w)
-    Rigid            v -> return (Err.Rigid v)
-    Alias h n m xs _ v -> alias h n m xs v
-    Error              -> return Err.Error
+variableToErrorType :: Variable -> IO Err.Type
+variableToErrorType =
+    go
   where
-    alias h n mask args dealiasedVar =
-      do  errArgs <- traverseNamer variableToErrorType args
-          errType <- variableToErrorType dealiasedVar
-          return (Err.Alias h n mask (A.toList errArgs) errType)
+    go variable =
+      do  (Descriptor content rank mark copy) <- UF.get variable
+          if mark == occursMark
+            then pure Err.Infinite
+            else
+              do  UF.set variable (Descriptor content rank occursMark copy)
+                  errType <- goContent content
+                  UF.modify variable (\desc -> desc { _mark = mark })
+                  pure errType
+
+    goContent content =
+      case content of
+        Structure        t -> goStructure t
+        Flex             v -> pure $ Err.Flex  v
+        Rigid            v -> pure $ Err.Rigid v
+        Alias h n m xs _ v -> goAlias h n m xs v
+        Error              -> pure Err.Error
+
+    goAlias h n m xs v =
+      do  xs' <- A.traverseIO go xs
+          t   <- go v
+          pure $ Err.Alias h n m (A.toList xs') t
+
+    goStructure t =
+      case t of
+        App1 h n m xs  -> Err.Type h n m . A.toList <$> A.traverseIO go xs
+        Fun1 a b       -> goFunction <$> go a <*> go b
+        Unit1          -> return Err.Unit
+        Pair1   a b    -> Err.Pair   <$> go a <*> go b
+        Triple1 a b c  -> Err.Triple <$> go a <*> go b <*> go c
+        Empty1         -> return Err.Empty
+        Record1 o fs   -> Err.Record . F.Fields o <$> NEM.traverse go fs
+        ExtRec1 o fs e -> goExtRec . F.Fields o <$> NEM.traverse go fs <*> go e
+
+    goFunction a b =
+      case b of
+        Err.Lambda x y zs   -> Err.Lambda a x (y:zs)
+        Err.Flex _          -> Err.Lambda a b []
+        Err.Rigid _         -> Err.Lambda a b []
+        Err.Error           -> Err.Lambda a b []
+        Err.Infinite        -> Err.Lambda a b []
+        Err.Type _ _ _ _    -> Err.Lambda a b []
+        Err.Alias _ _ _ _ _ -> Err.Lambda a b []
+        Err.Unit            -> Err.Lambda a b []
+        Err.Pair _ _        -> Err.Lambda a b []
+        Err.Triple _ _ _    -> Err.Lambda a b []
+        Err.Empty           -> Err.Lambda a b []
+        Err.Record _        -> Err.Lambda a b []
+        Err.ExtRec _ _      -> Err.Lambda a b []
+
+    goExtRec fields ext =
+      case ext of
+        Err.Empty           -> Err.Record fields
+        Err.Record fs       -> Err.Record (F.extend fields fs)
+        Err.ExtRec fs e     -> Err.ExtRec (F.extend fields fs) e
+        Err.Flex  v         -> Err.ExtRec fields (Err.ExtFlex  v)
+        Err.Rigid v         -> Err.ExtRec fields (Err.ExtRigid v)
+        Err.Alias _ _ _ _ t -> goExtRec fields t
+        Err.Error           -> Err.Error
+        Err.Infinite        -> Err.Infinite
+        Err.Lambda _ _ _    -> $(Crash.crash 'variableToErrorType) "ran into invalid record extension (Lambda)"
+        Err.Type _ _ _ _    -> $(Crash.crash 'variableToErrorType) "ran into invalid record extension (Type)"
+        Err.Unit            -> $(Crash.crash 'variableToErrorType) "ran into invalid record extension (Unit)"
+        Err.Pair _ _        -> $(Crash.crash 'variableToErrorType) "ran into invalid record extension (Pair)"
+        Err.Triple _ _ _    -> $(Crash.crash 'variableToErrorType) "ran into invalid record extension (Triple)"
 
 
-termToErrorType :: FlatType -> Namer Err.Type
-termToErrorType term =
-  case term of
-    App1 h n m xs  -> Err.Type h n m . A.toList <$> traverseNamer variableToErrorType xs
-    Fun1 a b       -> flattenErrorFunction <$> variableToErrorType a <*> variableToErrorType b
-    Unit1          -> return Err.Unit
-    Pair1   a b    -> Err.Pair   <$> variableToErrorType a <*> variableToErrorType b
-    Triple1 a b c  -> Err.Triple <$> variableToErrorType a <*> variableToErrorType b <*> variableToErrorType c
-    Empty1         -> return Err.Empty
-    Record1 o fs   -> Err.Record . F.Fields o <$> NEM.traverse variableToErrorType fs
-    ExtRec1 o fs e -> flattenErrorRecord . F.Fields o <$> NEM.traverse variableToErrorType fs <*> variableToErrorType e
+
+--------------------------------------------------------------------------------
+-- TYPE VARIABLE NAMES ---------------------------------------------------------
+--------------------------------------------------------------------------------
 
 
-flattenErrorFunction :: Err.Type -> Err.Type -> Err.Type
-flattenErrorFunction arg result =
-  case result of
-    Err.Lambda x y zs   -> Err.Lambda arg x (y:zs)
-    Err.Flex _          -> func
-    Err.Rigid _         -> func
-    Err.Error           -> func
-    Err.Infinite        -> func
-    Err.Type _ _ _ _    -> func
-    Err.Alias _ _ _ _ _ -> func
-    Err.Unit            -> func
-    Err.Pair _ _        -> func
-    Err.Triple _ _ _    -> func
-    Err.Empty           -> func
-    Err.Record _        -> func
-    Err.ExtRec _ _      -> func
-  where
-    func = Err.Lambda arg result []
-
-
-flattenErrorRecord :: F.Fields Err.Type -> Err.Type -> Err.Type
-flattenErrorRecord fields ext =
-  case ext of
-    Err.Empty           -> Err.Record fields
-    Err.Record fs       -> Err.Record (F.extend fields fs)
-    Err.ExtRec fs e     -> Err.ExtRec (F.extend fields fs) e
-    Err.Flex  v         -> Err.ExtRec fields (Err.ExtFlex  v)
-    Err.Rigid v         -> Err.ExtRec fields (Err.ExtRigid v)
-    Err.Alias _ _ _ _ t -> flattenErrorRecord fields t
-    Err.Error           -> Err.Error
-    Err.Infinite        -> Err.Error -- TODO handle infinite record extensions better
-    Err.Lambda _ _ _    -> $(Crash.crash 'flattenErrorRecord) "ran into invalid record extension (Lambda)"
-    Err.Type _ _ _ _    -> $(Crash.crash 'flattenErrorRecord) "ran into invalid record extension (Type)"
-    Err.Unit            -> $(Crash.crash 'flattenErrorRecord) "ran into invalid record extension (Unit)"
-    Err.Pair _ _        -> $(Crash.crash 'flattenErrorRecord) "ran into invalid record extension (Pair)"
-    Err.Triple _ _ _    -> $(Crash.crash 'flattenErrorRecord) "ran into invalid record extension (Triple)"
-
-
-
--- TO UNIQUES
+-- TO REGISTRY
 --
--- Gather all of the type variable names available from type annotations. If
--- there is name overlap, add an index to the later names. This also mutates
--- the underlying type to refer to the newly unique names.
+-- Gather all of the type variable names within the type. If there is name overlap,
+-- add an index to the later names and mutate the underlying type.
 --
--- Unnamed variables are skipped in this phase. Their unique names are assigned
--- later to ensure that the user suggestions take precedence.
+-- Unnamed variables are assigned unique names at the end to ensure that user
+-- suggestions take precedence.
 
 
-toUniques :: Variable -> Map.Map T.Var Variable -> IO (Map.Map T.Var Variable)
-toUniques var seen =
-  do  (Descriptor content rank mark copy) <- UF.get var
-      if mark == getVarNamesMark
-        then return seen
-        else
-        do  UF.set var (Descriptor content rank getVarNamesMark copy)
-            case content of
-              Error              -> return seen
-              Flex             x -> toUnique Flex  x var seen
-              Rigid            x -> toUnique Rigid x var seen
-              Alias _ _ _ xs _ _ -> A.foldlM toUniques seen xs
-              Structure flatType ->
-                case flatType of
-                  App1 _ _ _ xs  -> A.foldlM toUniques seen xs
-                  Fun1 arg body  -> toUniques arg =<< toUniques body seen
-                  Unit1          -> return seen
-                  Pair1   a b    -> toUniques a =<< toUniques b seen
-                  Triple1 a b c  -> toUniques a =<< toUniques b =<< toUniques c seen
-                  Empty1         -> return seen
-                  Record1 _ fs   -> NEM.foldrM toUniques seen fs
-                  ExtRec1 _ fs e -> toUniques e =<< NEM.foldrM toUniques seen fs
-
-
-toUnique :: (T.Var -> Content) -> T.Var -> Variable -> Map.Map T.Var Variable -> IO (Map.Map T.Var Variable)
-toUnique mkContent var@(T.Var name con) variable seen =
-  if S.isEmpty name
-  then return seen
-  else
-    case Map.lookup var seen of
-      Nothing ->
-        return $ Map.insert var variable seen
-
-      Just otherVar ->
-        do  same <- UF.equivalent variable otherVar
-            if same
-              then return seen
-              else loop 1
+toRegistry :: Variable -> IO T.Registry
+toRegistry variable0 =
+  case gatherNames variable0 of
+    Namer k ->
+      k Map.empty Map.empty $ \named unnamed () ->
+        do  state <- initState 5#
+            T.fromDict <$> Map.foldlWithKeyM (add state) named unnamed
   where
-    loop index =
-      let
-        indexed = T.Var (T.genIndexed name index) con
-      in
-      case Map.lookup indexed seen of
-        Nothing ->
-          do  UF.modify variable $ \(Descriptor _ rank mark copy) ->
-                Descriptor (mkContent indexed) rank mark copy
-              return $ Map.insert indexed variable seen
-
-        Just otherVar ->
-          do  same <- UF.equivalent variable otherVar
-              if same
-                then return seen
-                else loop (index + 1)
-
-
-
--- NAMER
+    add state (T.Var _ con) (Unnamed variable) named =
+      case con of
+        T.Any        -> go 0# T.genAny
+        T.Comparable -> go 1# T.genComparable
+        T.Appendable -> go 2# T.genAppendable
+        T.CompAppend -> go 3# T.genCompAppend
+        T.Number     -> go 4# T.genNumber
+      where
+        go offset gen =
+          do  var <- incrState offset state gen
+              if Map.member var named
+                then go offset gen
+                else
+                  do  UF.modify variable (\desc -> desc { _content = Flex var })
+                      return $ Map.insert var (Named variable) named
 
 
-newtype Namer a =
-  Namer ( forall result. State -> (State -> a -> IO result) -> IO result )
+
+-- NAME STATE
 
 
-data State =
-  State
-    { _registry :: T.Registry
-    , _counts :: MutableByteArray# RealWorld
-    }
+data NameState =
+  NameState (MutableByteArray# RealWorld)
 
 
-run :: Variable -> (Variable -> Namer t) -> (A.Array T.Var -> t -> result) -> IO result
-run variable toNamer toResult =
-  do  seen  <- toUniques variable Map.empty
-      state <- initState seen
-      case toNamer variable of
-        Namer k ->
-          k state $ \(State vars _) tipe ->
-            return (toResult (T.toArray vars) tipe)
-
-
-initState :: Map.Map T.Var Variable -> IO State
-initState seen =
+initState :: Int# -> IO NameState
+initState len =
   IO $ \s0 ->
-    case newByteArray# 8#                  s0 of { (# s1, mba #) ->
-    case setByteArray# mba 0# 8# 0#        s1 of {    s2         ->
-      (# s2, State (T.fromDict seen) mba #)
+    case newByteArray# len           s0 of { (# s1, mba #) ->
+    case setByteArray# mba 0# len 0# s1 of {    s2         ->
+      (# s2, NameState mba #)
     }}
 
 
-io :: IO a -> Namer a
-io task =
-  Namer $ \state ok -> ok state =<< task
+incrState :: Int# -> NameState -> (Int -> a) -> IO a
+incrState offset (NameState mba) mk =
+  IO $ \s0 ->
+    case readWord8Array#  mba offset                        s0 of { (# s1, w #) ->
+    case writeWord8Array# mba offset (plusWord8# w 1#Word8) s1 of {    s2       ->
+      (# s2, mk (I# (word2Int# (word8ToWord# w))) #)
+    }}
 
 
 
--- GET RIGID
+-- GATHER NAMES
 --
--- The name is guaranteed to be present from the earlier toUniques pass, so just
--- return the registry index.
+-- Gather all type variable names. Rigid variables will have names, but some
+-- flex variables may not. Collect unnamed flex variables so that they can be
+-- assigned names at the end, avoiding clashes with rigid names.
 
 
-getRigid :: T.Var -> Namer T.Index
-getRigid var =
-  Namer $ \state@(State registry _) ok ->
-    ok state (T.lookup var registry)
+newtype Namer a =
+  Namer (forall r. Map.Map T.Var Named -> Map.Map T.Var Unnamed -> (Map.Map T.Var Named -> Map.Map T.Var Unnamed -> a -> IO r) -> IO r)
 
 
-
--- GET FLEX
---
--- Some flex variables are unnamed. Assign these variables unique names, add
--- them to the registry, and mutate the underlying type to point to the new
--- name.
+newtype Named   = Named   Variable
+newtype Unnamed = Unnamed Variable
 
 
-getFlex :: Variable -> T.Var -> (T.Var -> T.Index -> a) -> Namer a
-getFlex variable var@(T.Var name con) mk =
-  case con of
-    T.Any        -> register 0# T.genAny
-    T.Comparable -> register 1# T.genComparable
-    T.Appendable -> register 2# T.genAppendable
-    T.CompAppend -> register 3# T.genCompAppend
-    T.Number     -> register 4# T.genNumber
+gatherNames :: Variable -> Namer ()
+gatherNames =
+    go
   where
-    register offset gen =
-      if S.isEmpty name
-      then
-        Namer $ \(State seen counts) ok ->
-          do  i <- readWord8Array offset counts
-              let !(I# j, namedVar, index, newSeen) = T.registerNext gen i seen
-              writeWord8Array offset j counts
-              UF.modify variable (\desc -> desc { _content = Flex namedVar })
-              ok (State newSeen counts) (mk namedVar index)
-      else
-        Namer $ \state@(State registry _) ok ->
-          ok state (mk var (T.lookup var registry))
+    go variable =
+      do  (Descriptor content rank mark copy) <- io $ UF.get variable
+          if mark == occursMark
+            then pure ()
+            else
+            do  io $ UF.set variable (Descriptor content rank occursMark copy)
+                goContent variable content
+                io $ UF.modify variable (\desc -> desc { _mark = mark })
+
+    goContent variable content =
+      case content of
+        Error              -> pure ()
+        Flex             x -> goFlex  x variable
+        Rigid            x -> goRigid x variable
+        Alias _ _ _ xs _ _ -> A.traverse_ go xs
+        Structure t ->
+          case t of
+            App1 _ _ _ xs  -> A.traverse_ go xs
+            Fun1 x y       -> go x *> go y
+            Unit1          -> pure ()
+            Pair1   a b    -> go a *> go b
+            Triple1 a b c  -> go a *> go b *> go c
+            Empty1         -> pure ()
+            Record1 _ fs   -> NEM.traverse_ go fs
+            ExtRec1 _ fs e -> go e *> NEM.traverse_ go fs
+
+    goRigid var variable =
+      Namer $ \named unnamed cont ->
+        case Map.lookup var named of
+          Nothing ->
+            cont (Map.insert var (Named variable) named) unnamed ()
+
+          Just (Named variable') ->
+            do  same <- UF.equivalent variable variable'
+                if same
+                  then cont named unnamed ()
+                  else
+                    do  newNamed <- addOverlap var Rigid Named variable named
+                        cont newNamed unnamed ()
+
+    goFlex var@(T.Var name con) variable =
+      Namer $ \named unnamed cont ->
+        if S.isEmpty name
+        then
+          do  let unnamedVar = T.Var (T.genIndexed hash (Map.size unnamed)) con
+              UF.modify variable (\desc -> desc { _content = Flex unnamedVar })
+              cont named (Map.insert unnamedVar (Unnamed variable) unnamed) ()
+        else
+          if isUnknown name
+          then
+            case Map.lookup var unnamed of
+              Nothing ->
+                cont named (Map.insert var (Unnamed variable) unnamed) ()
+
+              Just (Unnamed variable') ->
+                do  same <- UF.equivalent variable variable'
+                    if same
+                      then cont named unnamed ()
+                      else
+                        do  newUnnamed <- addOverlap var Flex Unnamed variable unnamed
+                            cont named newUnnamed ()
+          else
+            case Map.lookup var named of
+              Nothing ->
+                cont (Map.insert var (Named variable) named) unnamed ()
+
+              Just (Named variable') ->
+                do  same <- UF.equivalent variable variable'
+                    if same
+                      then cont named unnamed ()
+                      else
+                        do  newNamed <- addOverlap var Flex Named variable named
+                            cont newNamed unnamed ()
+
+    isUnknown (S.String ba) =
+      isTrue# (indexWord8Array# ba 0# `eqWord8#` 0x23#Word8 {- # -})
+
+    addOverlap (T.Var name con) mkContent mkValue variable dict =
+        loop 1
+      where
+        loop i =
+          do  let var = T.Var (T.genIndexed name i) con
+              case Map.lookup var dict of
+                Just _  -> loop (i + 1)
+                Nothing ->
+                  do  UF.modify variable (\desc -> desc { _content = mkContent var })
+                      pure $ Map.insert var (mkValue variable) dict
 
 
-readWord8Array :: Int# -> MutableByteArray# RealWorld -> IO Int
-readWord8Array offset mba =
-  IO $ \s0 ->
-    case readWord8Array# mba offset s0 of
-      (# s1, w #) ->
-        (# s1, I# (word2Int# (word8ToWord# w)) #)
+hash :: S.String
+hash =
+  [S.ascii|#|]
 
 
-writeWord8Array :: Int# -> Int# -> MutableByteArray# RealWorld -> IO ()
-writeWord8Array offset i mba =
-  IO $ \s0 ->
-    case writeWord8Array# mba offset (wordToWord8# (int2Word# i)) s0 of
-      s1 ->
-        (# s1, () #)
-
-
-
--- NAMER INSTANCES
+io :: IO a -> Namer a
+io work =
+  Namer $ \n u cont ->
+    cont n u =<< work
 
 
 instance Functor Namer where
   {-# INLINE fmap #-}
   fmap func (Namer k) =
-    Namer $ \state ok ->
-      let
-        ok' s arg = ok s (func arg)
-      in
-      k state ok'
+    Namer $ \named unnamed cont -> k named unnamed (\n u a -> cont n u (func a))
 
 
 instance Applicative Namer where
   {-# INLINE pure #-}
-  pure value =
-    Namer $ \state ok ->
-      ok state value
+  pure a =
+    Namer $ \n u cont -> cont n u a
 
   {-# INLINE (<*>) #-}
-  (<*>) (Namer kFunc) (Namer kArg) =
-    Namer $ \state ok ->
-      let
-        okF sF func =
-          let
-            okA s arg = ok s (func arg)
-          in
-          kArg sF okA
-      in
-      kFunc state okF
+  (<*>) (Namer kF) (Namer kA) =
+    Namer $ \n0 u0 cont ->
+      kF n0 u0 $ \n1 u1 f ->
+      kA n1 u1 $ \n2 u2 a -> cont n2 u2 (f a)
+
+  {-# INLINE (*>) #-}
+  (*>) (Namer kA) (Namer kB) =
+    Namer $ \named unnamed cont ->
+      kA named unnamed $ \n u _ -> kB n u cont
 
 
 instance Monad Namer where
   {-# INLINE (>>=) #-}
   (>>=) (Namer kA) callback =
-    Namer $ \state ok ->
-      let
-        okA s value =
-          case callback value of
-            Namer kB -> kB s ok
-      in
-      kA state okA
+    Namer $ \named unnamed cont ->
+      kA named unnamed $ \n u a -> case callback a of { Namer kB -> kB n u cont }
 
-
-
--- TRAVERSE NAMER
-
-
-traverseNamer :: (a -> Namer b) -> A.Array a -> Namer (A.Array b)
-traverseNamer func (A.Array sa#) =
-  let
-    !len = sizeofSmallArray# sa#
-  in
-  if isTrue# (len ==# 0#)
-  then return A.empty
-  else
-    case indexSmallArray# sa# 0# of
-      (# a #) ->
-        do  sma <- new len =<< func a
-            traverseNamer# func sa# sma len
-
-
-traverseNamer# :: (a -> Namer b) -> SmallArray# a -> SMA b -> Int# -> Namer (A.Array b)
-traverseNamer# func sa# (SMA sma) len =
-    go 1#
-  where
-    go i =
-      if isTrue# (i <# len)
-      then
-        case indexSmallArray# sa# i of
-          (# a #) ->
-            do  write sma i =<< func a
-                go (i +# 1#)
-      else
-        io $ IO $ \s ->
-          case unsafeFreezeSmallArray# sma s of
-            (# s1, sa1# #) ->
-              (# s1, A.Array sa1# #)
-
-
-data SMA a =
-  SMA (SmallMutableArray# RealWorld a)
-
-
-new :: Int# -> a -> Namer (SMA a)
-new len a =
-  io $ IO $ \s ->
-    case newSmallArray# len a s of
-      (# s1, sma #) ->
-        (# s1, SMA sma #)
-
-
-write :: SmallMutableArray# RealWorld a -> Int# -> a -> Namer ()
-write sma i a =
-  io $ IO $ \s ->
-    case writeSmallArray# sma i a s of
-      s1 ->
-        (# s1, () #)
 

@@ -13,7 +13,6 @@ module AST.Prim.TypeIndex
   , toArray
   --
   , register
-  , registerNext
   --
   , eIndex
   , dIndex
@@ -164,20 +163,6 @@ register key registry@(Registry dict) =
 
     Just index ->
       (index, registry)
-
-
-registerNext :: (Int -> T.Var) -> Int -> Registry -> (Int, T.Var, Index, Registry)
-registerNext toKey i registry@(Registry dict) =
-  let
-    key = toKey i
-  in
-  if Map.member key dict
-  then registerNext toKey (i + 1) registry
-  else
-    let
-      !index = Index (Map.size dict)
-    in
-    ( i + 1, key, index, Registry (Map.insert key index dict) )
 
 
 
