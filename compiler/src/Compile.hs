@@ -31,10 +31,10 @@ data Artifacts =
   Artifacts Tpd.Module I.Interface Opt.LocalGraph
 
 
-compile :: Mode.Mode -> Map.Map Module.Name I.Interface -> Src.Module -> IO (Either E.Errors Artifacts)
-compile mode ifaces modul =
+compile :: Mode.Mode -> Map.Map Module.Name I.Interface -> Module.Name -> Src.Module -> IO (Either E.Errors Artifacts)
+compile mode ifaces expected modul =
   run $
-  do  can         <- canonicalize mode ifaces modul
+  do  can         <- canonicalize mode ifaces expected modul
       (iface,tpd) <- typeCheck modul can
       ()          <- nitpick tpd
       objects     <- optimize modul iface tpd
@@ -45,10 +45,10 @@ compile mode ifaces modul =
 -- PHASES
 
 
-canonicalize :: Mode.Mode -> Map.Map Module.Name I.Interface -> Src.Module -> Task Can.Module
-canonicalize mode ifaces modul =
+canonicalize :: Mode.Mode -> Map.Map Module.Name I.Interface -> Module.Name -> Src.Module -> Task Can.Module
+canonicalize mode ifaces expected modul =
   Task $ \ok err ->
-    case Canonicalize.canonicalize mode ifaces modul of
+    case Canonicalize.canonicalize mode ifaces expected modul of
       Canonicalize.Result k ->
         k []
           (\_ a -> ok a)

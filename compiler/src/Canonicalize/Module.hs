@@ -39,9 +39,9 @@ newtype Result w a =
   Result (forall r. w -> (w -> a -> IO r) -> (w -> OOM.OneOrMore E.Error -> IO r) -> IO r)
 
 
-canonicalize :: Mode.Mode -> Map.Map Module.Name I.Interface -> Src.Module -> Result [W.Warning] Can.Module
-canonicalize mode ifaces (Src.Module header docs imports decls infixes) =
-  do  let home = ModuleName.Canonical (Mode.toPackage mode) (Src.getName header)
+canonicalize :: Mode.Mode -> Map.Map Module.Name I.Interface -> Module.Name -> Src.Module -> Result [W.Warning] Can.Module
+canonicalize mode ifaces expected (Src.Module header docs imports decls infixes) =
+  do  let home = ModuleName.Canonical (Mode.toPackage mode) expected
       (Decls values unions aliases ports) <- splitDecls decls
       (exports, style) <- checkHeader home header
       (env1          ) <- initEnv home ifaces imports

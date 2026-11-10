@@ -366,7 +366,7 @@ checkModule writer env@(Env _ _ stuff mode _ _ _ _) foreigns resultsMVar name st
               do  source <- File.readUtf8 path
                   result <- Parse.fromByteString mode source
                   case result of
-                    Right modul -> compile writer env (DocsNeed False) local source ifaces modul
+                    Right modul -> compile writer env (DocsNeed False) local source ifaces name modul
                     Left err ->
                       return $ RProblem $
                         Error.Module name path time source (Error.BadSyntax err)
@@ -394,13 +394,13 @@ checkModule writer env@(Env _ _ stuff mode _ _ _ _) foreigns resultsMVar name st
           depsStatus <- checkDeps stuff results deps lastCompile
           case depsStatus of
             DepsChange ifaces ->
-              compile writer env docsNeed local source ifaces modul
+              compile writer env docsNeed local source ifaces name modul
 
             DepsSame same cached ->
               do  maybeLoaded <- loadInterfaces stuff same cached
                   case maybeLoaded of
                     Nothing     -> return RBlocked
-                    Just ifaces -> compile writer env docsNeed local source ifaces modul
+                    Just ifaces -> compile writer env docsNeed local source ifaces name modul
 
             DepsBlock ->
               return RBlocked
@@ -688,10 +688,9 @@ checkInside name p1 status =
 -- COMPILE MODULE
 
 
-compile :: File.Writer R.PROJECT -> Env -> DocsNeed -> Details.Local -> B.ByteString -> Map.Map Module.Name I.Interface -> Src.Module -> IO Result
-compile writer (Env key _ stuff mode _ buildID _ _) docsNeed (Details.Local path time deps main lastChange _) source ifaces modul@(Src.Module header _ _ _ _) =
-  do  let name = Src.getName header
-      result <- Compile.compile mode ifaces modul
+compile :: File.Writer R.PROJECT -> Env -> DocsNeed -> Details.Local -> B.ByteString -> Map.Map Module.Name I.Interface -> Module.Name -> Src.Module -> IO Result
+compile writer (Env key _ stuff mode _ buildID _ _) docsNeed (Details.Local path time deps main lastChange _) source ifaces name modul =
+  do  result <- Compile.compile mode ifaces name modul
       case result of
         Right (Compile.Artifacts tpd iface objs) ->
           do  docResult <- makeDocs docsNeed tpd
@@ -898,7 +897,7 @@ fromRepl writer root stuff details source =
 
 
 finalizeReplArtifacts :: Env -> B.ByteString -> Src.Module -> DepsStatus -> ResultDict -> Map.Map Module.Name Result -> IO (Either Exit.Repl ReplArtifacts)
-finalizeReplArtifacts env@(Env _ root stuff mode _ _ _ _) source modul@(Src.Module _ _ imports _ _) depsStatus resultMVars results =
+finalizeReplArtifacts env@(Env _ root stuff mode _ _ _ _) source modul@(Src.Module headers _ imports _ _) depsStatus resultMVars results =
   case depsStatus of
     DepsChange ifaces ->
       compileInput ifaces
@@ -920,7 +919,7 @@ finalizeReplArtifacts env@(Env _ root stuff mode _ _ _ _) source modul@(Src.Modu
 
   where
     compileInput ifaces =
-      do  result <- Compile.compile mode ifaces modul
+      do  result <- Compile.compile mode ifaces (Src.getName headers) modul
           case result of
             Right (Compile.Artifacts tpd iface objs) ->
               let
@@ -1153,7 +1152,7 @@ checkRoot env@(Env _ _ stuff _ _ _ _ _) results rootStatus =
 compileOutside :: Env -> Details.Local -> B.ByteString -> Map.Map Module.Name I.Interface -> Src.Module -> IO RootResult
 compileOutside (Env key _ _ mode _ _ _ _) (Details.Local path time _ _ _ _) source ifaces modul@(Src.Module header _ _ _ _) =
   do  let name = Src.getName header
-      result <- Compile.compile mode ifaces modul
+      result <- Compile.compile mode ifaces name modul
       case result of
         Right (Compile.Artifacts _ iface objs) ->
           do  Reporting.report key Reporting.BDone
