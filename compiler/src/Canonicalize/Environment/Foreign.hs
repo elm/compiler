@@ -48,7 +48,7 @@ newtype Result a =
 
 initialize :: ModuleName.Canonical -> Map.Map Module.Name I.Interface -> [Src.Import] -> Result Env.Env
 initialize home ifaces imports =
-  toEnv home . List.foldr merge empty <$> traverse (init ifaces) (toSafeImports home imports)
+  toEnv home . List.foldl' merge empty <$> traverse (init ifaces) (toSafeImports home imports)
 
 
 
@@ -96,7 +96,7 @@ merge :: State -> State -> State
 merge (State vs1 ts1 cs1 bs1 qvs1 qts1 qcs1) (State vs2 ts2 cs2 bs2 qvs2 qts2 qcs2) =
   State
     { _vals    = Map.unionWith Env.mergeValues vs1 vs2
-    , _types   = Map.unionWith Env.mergeTypes  ts1 ts2
+    , _types   = Map.unionWith (\_ t -> t) {-Env.mergeTypes-} ts1 ts2 -- TODO 1.0 -- this is wrong to avoid breaking changes in 0.19.4
     , _ctors   = Map.unionWith Env.mergeTypes  cs1 cs2
     , _binops  = Map.union bs1 bs2
     , _q_vals  = Map.unionWith (Map.unionWith Env.mergeValues) qvs1 qvs2
