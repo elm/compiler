@@ -16,7 +16,6 @@ module Array
   --
   , traverse_
   , traverseIO
-  , traverseM
   , traverseMaybe
   , traverseEither
   --
@@ -176,7 +175,7 @@ mmap func (Array array) =
 -- TRAVERSE
 
 
-traverse_ :: (Applicative f) => (a -> f b) -> Array a -> f ()
+traverse_ :: (Applicative f) => (a -> f ()) -> Array a -> f ()
 traverse_ func (Array sa) =
     loop 0#
   where
@@ -215,35 +214,6 @@ traverseIO func (Array sa) =
                 loop sma (i +# 1#)
       else
         freezeIO sma
-
-
-
--- TRAVERSE M
-
-
-traverseM :: (Monad m) => (forall r. IO r -> m r) -> (a -> m b) -> Array a -> m (Array b)
-traverseM io func (Array sa) =
-  if isTrue# (len ==# 0#)
-  then return empty
-  else
-    case indexSmallArray# sa 0# of
-      (# a #) ->
-        do  b <- func a
-            (SMA sma) <- io (newIO len b)
-            loop sma 1#
-  where
-    !len = sizeofSmallArray# sa
-
-    loop sma i =
-      if isTrue# (i <# len)
-      then
-        case indexSmallArray# sa i of
-          (# a #) ->
-            do  b <- func a
-                io (writeIO sma i b)
-                loop sma (i +# 1#)
-      else
-        io (freezeIO sma)
 
 
 
