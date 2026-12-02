@@ -785,11 +785,16 @@ readLoop handle start len (Decoder cont) =
             do  let !leftover = minusAddr# end pos
                 copy pos start leftover
                 (I# new) <- IO.hGetBuf handle (Ptr (plusAddr# start leftover)) (I# (len -# leftover))
-                let !got = leftover +# new
-                loop got =<< k start (plusAddr# start got)
+                if isTrue# (new ==# 0#)
+                  then return $ Left "more bytes"
+                  else
+                    let !got = leftover +# new in
+                    loop got =<< k start (plusAddr# start got)
           else
             do  (I# got) <- IO.hGetBuf handle (Ptr start) (I# len)
-                loop got =<< k start (plusAddr# start got)
+                if isTrue# (got ==# 0#)
+                  then return $ Left "more bytes"
+                  else loop got =<< k start (plusAddr# start got)
 
         Expecting msg ->
           return $ Left msg
