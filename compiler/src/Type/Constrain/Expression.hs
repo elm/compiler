@@ -227,7 +227,7 @@ conCall rtv region func@(A.At funcRegion _) arg args expected =
       return $ exists (funcVar:resultVar:argVars) $
         CAnd
           [ funcCon
-          , CEqual funcRegion category funcType (FromContext region (CallArity maybeName (length args)) arityType)
+          , CEqual funcRegion category funcType (FromContext region (CallArity maybeName (1 + length args)) arityType)
           , CAnd argCons
           , CEqual region category resultType expected
           ]
