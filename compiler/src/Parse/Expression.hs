@@ -495,7 +495,7 @@ chompLetDefs revDefs end =
           (def, newEnd) <- chompLetDef
           chompLetDefs (def:revDefs) newEnd
     ]
-    (reverse revDefs, end)
+    (revDefs, end)
 
 
 
