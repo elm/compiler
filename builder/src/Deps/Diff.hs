@@ -177,6 +177,7 @@ diffType oldType newType =
       then Nothing
       else concat <$> zipWithM diffType oldArgs newArgs
 
+    (Type.Empty        , Type.Empty        ) -> Just []
     (Type.Record f fs  , Type.Record g gs  ) -> diffFields (f:fs) (g:gs)
     (Type.ExtRec f fs x, Type.ExtRec g gs y) -> (:) (x,y) <$> diffFields (f:fs) (g:gs)
 
