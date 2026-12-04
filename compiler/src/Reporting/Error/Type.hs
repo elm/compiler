@@ -636,7 +636,7 @@ badFlexFlex (T.Var _ con1) (T.Var _ con2) =
     Just (likeThis1, likeThis2) ->
       Hint1 $
         D.toSimpleHint $
-          "There are no values in Acadia that are both "
+          "There are no values in Elm that are both "
           ++ likeThis1 ++ " and " ++ likeThis2 ++ "."
   where
     likeThis con =
