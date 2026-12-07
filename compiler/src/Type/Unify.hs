@@ -107,11 +107,11 @@ actuallyUnify context@(Context _ (Descriptor firstContent _ _ _) _ (Descriptor s
 
 
 unifyFlex :: Context -> T.Var -> Content -> Content -> Unify ()
-unifyFlex context var content otherContent =
+unifyFlex context var@(T.Var _ con) content otherContent =
   case otherContent of
     Flex  otherVar    -> unifyFlexWithFlex context var content otherVar otherContent
     Rigid otherVar    -> unifyRigidWithFlex (reorient context) otherVar otherContent var
-    Alias _ _ _ _ _ v -> subUnify (_first context) v
+    Alias _ _ _ _ _ v -> case con of { T.Any -> merge context otherContent ; _ -> subUnify (_first context) v }
     Structure       t -> unifyFlexWithStructure context var t otherContent
     Error             -> merge context Error
 
@@ -273,8 +273,10 @@ isAppendable home name =
 unifyAlias :: Context -> ModuleName.Canonical -> T.Name -> A.Array Variable -> Variable -> Content -> Unify ()
 unifyAlias context home name args realVar otherContent =
   case otherContent of
-    Flex _ ->
-      subUnify realVar (_second context)
+    Flex (T.Var _ con) ->
+      case con of
+        T.Any -> merge context (_content (_firstDesc context))
+        _     -> subUnify realVar (_second context)
 
     Rigid _ ->
       subUnify realVar (_second context)
