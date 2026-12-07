@@ -1,4 +1,4 @@
-{-# LANGUAGE BangPatterns, MagicHash, Rank2Types, UnboxedTuples #-}
+{-# LANGUAGE BangPatterns, MagicHash, Rank2Types, UnboxedTuples, UnliftedDatatypes #-}
 module Type.Unify
   ( Answer(..)
   , unify
@@ -9,7 +9,7 @@ module Type.Unify
 import Data.Map.Internal (Map(Tip,Bin))
 import qualified Data.Map.Strict as Map
 import qualified Data.NonEmptyMap as NEM
-import GHC.Exts (isTrue#)
+import GHC.Exts (UnliftedType, isTrue#)
 import GHC.Prim ((+#), (==#), (<#), indexSmallArray#, sizeofSmallArray#)
 
 import qualified Array as A
@@ -618,6 +618,7 @@ io work =
 -- CONTEXT
 
 
+type Context :: UnliftedType
 data Context =
   Context
     { _first      :: Variable
