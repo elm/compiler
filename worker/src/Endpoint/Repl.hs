@@ -49,6 +49,7 @@ allowedOrigins :: [String]
 allowedOrigins =
   [ "https://guide.elm-lang.org"
   , "https://guide.elm-lang.jp"
+  , "https://intro-elm.funcional.club"
   , "http://localhost:8007"
   ]
 
