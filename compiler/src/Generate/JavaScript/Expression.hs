@@ -960,28 +960,32 @@ charUtf8 :: P.BoundedPrim Char
 charUtf8 =
     P.condB (== '\\') (esc 0x5C) $
     P.condB (== '\'') (esc 0x27) $
+    P.condB needsCodeUnit codeUnit $
     P.condB (>= ' ' ) P.charUtf8 $
     P.condB (== '\b') (esc 0x62) $
     P.condB (== '\f') (esc 0x66) $
     P.condB (== '\n') (esc 0x6E) $
     P.condB (== '\r') (esc 0x72) $
-    P.condB (== '\t') (esc 0x74) $ fallback
+    P.condB (== '\t') (esc 0x74) $ codeUnit
   where
     {-# INLINE esc #-}
     esc w =
       P.liftFixedToBounded $ const (0x5C,w) >$< P.word8 >*< P.word8
 
-    {-# INLINE fallback #-}
-    fallback =
-      P.liftFixedToBounded $ (\c -> (0x5C,(0x75,(0x30,(0x30,toFallback c))))) >$<
+    -- A lone surrogate has no UTF-8 encoding, and U+2028 and U+2029 end a
+    -- JavaScript string literal before ES2019.
+    needsCodeUnit c =
+      ('\xD800' <= c && c <= '\xDFFF') || c == '\x2028' || c == '\x2029'
+
+    {-# INLINE codeUnit #-}
+    codeUnit =
+      P.liftFixedToBounded $ (\c -> (0x5C,(0x75,(hex c 12,(hex c 8,(hex c 4,hex c 0)))))) >$<
         P.word8 >*< P.word8 >*< P.word8 >*< P.word8 >*< P.word8 >*< P.word8
 
-    toFallback char =
-        if w < 0x10
-        then (0x30, if w < 0x0a then w + 0x30 else w + 0x57)
-        else (0x31, if w < 0x1a then w + 0x20 else w + 0x47)
+    hex char shift =
+        if d < 10 then d + 0x30 else d + 0x57
       where
-        w = fromIntegral (Char.ord char)
+        d = fromIntegral (Char.ord char `div` 2 ^ (shift :: Int) `mod` 16)
 
 
 
