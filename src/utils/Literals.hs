@@ -103,6 +103,9 @@ builderHelp str =
           pure []
 
         char:rest
+          -- a raw CR only comes from a CRLF checkout, as on Windows
+          | code == 0x0D -> go rest
+
           | code == 0x5C ->
               case rest of
                 'n' :cs -> 0x0A <:> go cs
